@@ -74,11 +74,14 @@ signer=$(printf '%s\n' "$verification" | sed -n 's/^\[GNUPG:\] VALIDSIG .* \([0-
 [ "$signer" = "$fingerprint" ] || fail "Ignored $tag: it is not signed by the expected key."
 
 # 2. The image is signed by the release workflow of the repository, and the digest is the one that was signed.
-digest=$(cosign verify "$image:$latest" \
+# The release workflow signs with the bundle format of cosign 3, which `cosign verify` must be told to read.
+verify_log=$(mktemp)
+trap 'rm -f "$verify_log"' EXIT
+digest=$(cosign verify "$image:$latest" --new-bundle-format=true \
 	--certificate-identity "https://github.com/$repository/.github/workflows/release.yml@refs/tags/$tag" \
-	--certificate-oidc-issuer https://token.actions.githubusercontent.com 2>/dev/null |
+	--certificate-oidc-issuer https://token.actions.githubusercontent.com 2>"$verify_log" |
 	sed -n 's/.*"docker-manifest-digest": *"\(sha256:[0-9a-f]\{64\}\)".*/\1/p' | head -n 1) || true
-[ -n "$digest" ] || fail "Ignored $tag: the signature of its image could not be verified."
+[ -n "$digest" ] || fail "Ignored $tag: the signature of its image could not be verified ($(grep -v '^$' "$verify_log" | tail -n 1 | cut -c1-200))."
 
 [ -z "$(git status --porcelain)" ] || fail 'The clone has local changes: it must only be used for the deployment.'
 git checkout --quiet --detach "$tag"
