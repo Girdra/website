@@ -1,0 +1,11 @@
+/* Colours of the site. Starlight derives the rest of its palette from the accent. */
+:root {
+  --sl-color-accent-high: #1b4332;
+  --sl-color-accent: #2d6a4f;
+  --sl-color-accent-low: #d8f3dc;
+}
+:root[data-theme='dark'] {
+  --sl-color-accent-high: #b7e4c7;
+  --sl-color-accent: #40916c;
+  --sl-color-accent-low: #1b4332;
+}

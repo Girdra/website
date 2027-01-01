@@ -1,0 +1,34 @@
+---
+title: Girdra
+description: Self-hosted tasks and lists, with an API and an MCP server for your AI assistants.
+template: splash
+hero:
+  tagline: Self-hosted tasks and lists, with an API and an MCP server for your AI assistants.
+  actions:
+    - text: Read the documentation
+      link: /docs/install/
+      icon: right-arrow
+    - text: View on GitHub
+      link: https://github.com/Girdra/girdra
+      icon: external
+      variant: minimal
+---
+
+import Features from '../../components/Features.astro'
+
+<Features />
+
+![A list grouped by status](/images/list.webp)
+
+| Board | Item | Phone |
+| --- | --- | --- |
+| ![The same list as a board](/images/board.webp) | ![An item with its fields, description and comments](/images/item.webp) | <img src="/images/phone.webp" alt="The home page on a phone" width="220" /> |
+
+## Start in two commands
+
+```sh
+docker compose up -d
+docker compose logs api | grep 'setup code'
+```
+
+Then open [http://localhost:8080](http://localhost:8080) and enter the setup code. The [installation guide](/docs/install/) lists the requirements, and the [Swarm guide](/docs/swarm/) covers Docker Swarm behind Traefik.

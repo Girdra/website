@@ -1,0 +1,11 @@
+# Architecture
+
+## Content
+
+The site is built once into static files (`dist/`). A page never reads a file itself: it reads a collection of
+Astro, and a collection is filled by a [content source](../src/content-source/source.ts), an interface with one method,
+`list()`. Today the source of the `features` collection is a folder of Markdown files (`filesSource`). A CMS will
+implement the same interface and replace that line of `src/content.config.ts`; no page changes.
+
+The documentation is the exception: it is copied from a release of Girdra by `scripts/sync-docs.sh` and read by
+Starlight, because its single source must stay in the Girdra repository.
