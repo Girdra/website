@@ -1,0 +1,10 @@
+[Unit]
+Description=Look for a new release of the Girdra website
+
+[Timer]
+OnCalendar=*-*-* *:00/15
+RandomizedDelaySec=2m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

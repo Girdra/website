@@ -1,0 +1,33 @@
+---
+import { getCollection, render } from 'astro:content'
+
+const entries = (await getCollection('features')).sort((a, b) => a.data.order - b.data.order)
+const features = await Promise.all(
+  entries.map(async (entry) => ({ entry, rendered: await render(entry) })),
+)
+---
+
+<ul class="features">
+  {
+    features.map(({ entry, rendered }) => (
+      <li>
+        <h3>{entry.data.title}</h3>
+        <rendered.Content />
+      </li>
+    ))
+  }
+</ul>
+
+<style>
+  .features {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: 1.5rem;
+    list-style: none;
+    padding: 0;
+  }
+  h3 {
+    margin-top: 0;
+    font-size: var(--sl-text-lg);
+  }
+</style>

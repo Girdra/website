@@ -1,0 +1,37 @@
+# The website on Docker Swarm behind Traefik. `scripts/update.sh` deploys it; see docs/deployment.md.
+#   WEBSITE_IMAGE    the image, by digest: ghcr.io/girdra/website@sha256:...
+#   WEBSITE_DOMAIN   the public host name
+services:
+  web:
+    image: ${WEBSITE_IMAGE:?WEBSITE_IMAGE must be set}
+    environment:
+      ACCESS_LOG: ${WEBSITE_ACCESS_LOG:-/dev/stdout site}
+    networks: [edge]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    deploy:
+      replicas: 1
+      restart_policy:
+        condition: any
+        delay: 5s
+      update_config:
+        order: start-first
+        failure_action: rollback
+        monitor: 20s
+      resources:
+        limits:
+          memory: 128M
+      labels:
+        - traefik.enable=true
+        - traefik.swarm.network=${WEBSITE_TRAEFIK_NETWORK:-edge}
+        - traefik.http.services.${WEBSITE_STACK:-website}-web.loadbalancer.server.port=8080
+        - traefik.http.routers.${WEBSITE_STACK:-website}-web.rule=Host(`${WEBSITE_DOMAIN:?WEBSITE_DOMAIN must be set}`)
+        - traefik.http.routers.${WEBSITE_STACK:-website}-web.entrypoints=${WEBSITE_TRAEFIK_ENTRYPOINT:-websecure}
+        - traefik.http.routers.${WEBSITE_STACK:-website}-web.tls=true
+        - traefik.http.routers.${WEBSITE_STACK:-website}-web.tls.certresolver=${WEBSITE_TRAEFIK_CERT_RESOLVER:-acme}
+        - traefik.http.routers.${WEBSITE_STACK:-website}-web.service=${WEBSITE_STACK:-website}-web
+
+networks:
+  edge:
+    external: true
+    name: ${WEBSITE_TRAEFIK_NETWORK:-edge}
