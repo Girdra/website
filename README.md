@@ -22,6 +22,7 @@ To follow a new release of Girdra, run `./scripts/sync-docs.sh --latest` and com
 ## Documentation
 
 - [Architecture](docs/architecture.md): content, observability, deployment.
+- [Design](docs/design.md): the charter shared with the app, and where its tokens live.
 - [Observability](docs/observability.md): what is measured, the public Grafana.
 - [Deployment](docs/deployment.md): install on Swarm with Traefik, signed releases, the server that deploys itself, the GitHub settings.
 
