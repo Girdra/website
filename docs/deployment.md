@@ -54,43 +54,51 @@ sudo chown -R website-updater: /opt/website
 
 Get the public key of the signer and its fingerprint from a channel you trust, for example
 `https://github.com/<maintainer>.gpg`, and compare the fingerprint with the one the maintainer publishes elsewhere. Then
-run the installer as that user, in the clone:
+copy the example settings, adjust them and run the installer, as that user, in the clone:
 
 ```sh
 cd /opt/website
-sudo -u website-updater ./scripts/install.sh \
-  --domain example.org \
-  --fingerprint <40 characters> --key-file signer.asc \
-  --traefik --acme-email admin@example.org
+sudo -u website-updater cp deploy/.env.example deploy/.env
+sudo -u website-updater editor deploy/.env            # the host name, the fingerprint, the key file, Traefik...
+sudo -u website-updater ./scripts/install.sh
 ```
 
-The installer:
+`deploy/.env` holds every setting, and is the only thing to edit. The main ones:
 
-1. starts Swarm if it is off, and creates the overlay network `edge` if it is missing;
-2. with `--traefik`, deploys [`deploy/traefik.yaml`](https://github.com/Girdra/website/blob/main/deploy/traefik.yaml)
-   (HTTPS with Let's Encrypt). Leave the option out if a Traefik already runs on the network `edge`;
-3. imports the key into a keyring of its own and pins the fingerprint in `deploy/.env`;
-4. runs `scripts/update.sh`, which deploys the latest release **only if** its tag and image signatures are valid.
+| Setting | Meaning |
+| --- | --- |
+| `WEBSITE_DOMAIN` | Public host name. Its DNS record must point to the server. |
+| `WEBSITE_SIGNING_FINGERPRINT`, `WEBSITE_SIGNING_KEY_FILE` | Fingerprint of the key that signs the releases, and the file of its public key. |
+| `WEBSITE_TRAEFIK_NETWORK`, `WEBSITE_TRAEFIK_CERT_RESOLVER` | Network and resolver of Traefik (`edge` and `acme`). |
+| `WEBSITE_TRAEFIK_DEPLOY`, `TRAEFIK_ACME_EMAIL` | `true` deploys a Traefik too, with Let's Encrypt. |
+| `WEBSITE_OBSERVABILITY`, `GRAFANA_DOMAIN` | `true` also deploys the [observability stack](#the-observability-stack). |
+
+The installer refuses the unedited example, and then:
+
+1. starts Swarm if it is off, and creates the overlay network if it is missing;
+2. deploys [`deploy/traefik.yaml`](https://github.com/Girdra/website/blob/main/deploy/traefik.yaml) if
+   `WEBSITE_TRAEFIK_DEPLOY=true` (HTTPS with Let's Encrypt);
+3. imports the key into a keyring of its own, and checks that it holds the fingerprint;
+4. creates the secret of Grafana if the observability stack is on;
+5. runs `scripts/update.sh`, which deploys the latest release **only if** its tag and image signatures are valid.
+
+To change a setting, edit `deploy/.env` and run `./scripts/install.sh` again: it reconciles the server with the file.
+`scripts/update.sh`, run later by the timer, reads the same file.
 
 ### With a Traefik that already runs
 
-Leave out `--traefik`: the installer then touches neither Traefik nor its configuration. It reuses the overlay network if
-it exists, and refuses one that is not an overlay network of the Swarm. Name the network and the certificate resolver of
-your Traefik if they are not `edge` and `acme`:
+Keep `WEBSITE_TRAEFIK_DEPLOY=false`: the installer then touches neither Traefik nor its configuration. It reuses the
+overlay network if it exists, and refuses one that is not an overlay network of the Swarm. Set the network and the
+certificate resolver of your Traefik in `deploy/.env` if they are not `edge` and `acme`:
 
 ```sh
-sudo -u website-updater ./scripts/install.sh \
-  --domain example.org --fingerprint <40 characters> --key-file signer.asc \
-  --network proxy --cert-resolver letsencrypt
+WEBSITE_TRAEFIK_NETWORK=proxy
+WEBSITE_TRAEFIK_CERT_RESOLVER=letsencrypt
 ```
 
 The site only needs what `deploy/stack.yaml` carries: Traefik labels for the router, the `websecure` entry point and the
-resolver. Asking for `--traefik` on a Swarm that already runs one is refused, so that two Traefik never fight for
-ports 80 and 443.
-
-It never overwrites `deploy/.env`: edit that file to change a setting (see
-[`deploy/.env.example`](https://github.com/Girdra/website/blob/main/deploy/.env.example)). Run it again to add an option,
-such as `--observability --grafana-domain grafana.example.org`.
+resolver. `WEBSITE_TRAEFIK_DEPLOY=true` on a Swarm that already runs a Traefik is refused, so that two of them never
+fight for ports 80 and 443.
 
 To follow the new releases, start the timer:
 
@@ -106,13 +114,8 @@ read-only. On a server with other services, prefer a socket proxy in front of it
 
 ### The observability stack
 
-Run the installer with `--observability --grafana-domain <host>`, or set `WEBSITE_OBSERVABILITY=true` and `GRAFANA_DOMAIN`
-in `deploy/.env` and create the admin password of Grafana once. Nothing can use it: the login form is off. Grafana
-still needs one.
-
-```sh
-openssl rand -hex 32 | docker secret create grafana_admin_password -
-```
+Set `WEBSITE_OBSERVABILITY=true` and `GRAFANA_DOMAIN` in `deploy/.env` and run `./scripts/install.sh` again. It creates the
+admin password of Grafana as a Docker secret. Nothing can use it: the login form is off, but Grafana needs one.
 
 See [Observability](observability.md) for what is measured and what the public can read.
 

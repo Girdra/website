@@ -35,6 +35,9 @@ set +a
 
 : "${WEBSITE_STACK:?Set WEBSITE_STACK in $env_file}"
 : "${WEBSITE_SIGNING_FINGERPRINT:?Set WEBSITE_SIGNING_FINGERPRINT in $env_file}"
+# The keyring of the signer: the one of the env file, or .gnupg in this clone.
+GNUPGHOME=${GNUPGHOME:-$PWD/.gnupg}
+export GNUPGHOME
 repository=${WEBSITE_REPOSITORY:-Girdra/website}
 remote=${WEBSITE_REMOTE:-origin}
 image=${WEBSITE_IMAGE_NAME:-ghcr.io/$(printf '%s' "$repository" | tr '[:upper:]' '[:lower:]')}
