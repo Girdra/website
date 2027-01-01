@@ -35,8 +35,9 @@ chmod +x "$work/bin/docker" "$work/bin/cosign"
 export PATH="$work/bin:$PATH" FAKE_LOG="$work/log"
 
 # A remote with a first commit, and a clone that holds the scripts under test.
-git init -q --bare "$work/remote.git"
-git clone -q "$work/remote.git" "$work/source" 2>/dev/null
+git init -q --bare -b main "$work/remote.git"
+git clone -q -b main "$work/remote.git" "$work/source" 2>/dev/null || git clone -q "$work/remote.git" "$work/source" 2>/dev/null
+git -C "$work/source" checkout -q -B main
 cd "$work/source"
 git config user.email owner@example.test
 git config user.name Owner
@@ -58,7 +59,7 @@ tag() { # NAME [git tag options]
 }
 
 site=$work/site
-git clone -q "$work/remote.git" "$site" 2>/dev/null
+git clone -q -b main "$work/remote.git" "$site" 2>/dev/null
 cat >"$site/deploy/.env" <<ENV
 WEBSITE_STACK=website
 WEBSITE_SIGNING_FINGERPRINT=$owner
