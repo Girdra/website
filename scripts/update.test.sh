@@ -28,7 +28,8 @@ DOCKER
 cat >"$work/bin/cosign" <<'COSIGN'
 #!/bin/sh
 echo "cosign $*" >>"$FAKE_LOG"
-[ "${FAKE_COSIGN:-ok}" = ok ] || exit 1
+case "$*" in *--new-bundle-format=true*) ;; *) echo "Error: no signatures found" >&2; exit 1 ;; esac
+[ "${FAKE_COSIGN:-ok}" = ok ] || { echo "Error: no matching attestations" >&2; exit 1; }
 printf '[{"critical":{"image":{"docker-manifest-digest": "sha256:%s"}}}]\n' "$(printf 'a%.0s' $(seq 64))"
 COSIGN
 chmod +x "$work/bin/docker" "$work/bin/cosign"
@@ -137,6 +138,7 @@ tag v0.5.0 --sign
 reset
 (FAKE_COSIGN=fail && export FAKE_COSIGN && update) >"$work/out" 2>&1 && status=0 || status=$?
 expect 'an image that cannot be verified is refused' test "$status" = 1
+expect 'the reason of cosign is shown' grep -q 'no matching attestations' "$work/out"
 expect 'nothing is deployed' sh -c "! grep -q 'docker stack deploy' '$FAKE_LOG'"
 
 reset

@@ -41,7 +41,7 @@ deployed from a branch or a pull request.
 ## Install on a server
 
 The default is Docker Swarm with Traefik: the stack carries Traefik labels and joins the overlay network `edge`. You need
-a Linux server with Docker, `git`, `gpg`, `openssl` and [cosign](https://docs.sigstore.dev/cosign/), and ports 80 and 443
+a Linux server with Docker, `git`, `gpg`, `openssl` and a recent [cosign](https://docs.sigstore.dev/cosign/) (3.x: the releases are signed in its bundle format), and ports 80 and 443
 open. The DNS record of the site must point to the server before Traefik asks Let's Encrypt for a certificate.
 
 Create a user for the deployment and a clone that nothing else uses:
