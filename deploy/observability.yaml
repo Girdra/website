@@ -77,7 +77,7 @@ services:
         - traefik.swarm.network=${WEBSITE_TRAEFIK_NETWORK:-edge}
         - traefik.http.services.${WEBSITE_STACK:-website}-grafana.loadbalancer.server.port=3000
         - traefik.http.routers.${WEBSITE_STACK:-website}-grafana.rule=Host(`${GRAFANA_DOMAIN}`)
-        - traefik.http.routers.${WEBSITE_STACK:-website}-grafana.entrypoints=websecure
+        - traefik.http.routers.${WEBSITE_STACK:-website}-grafana.entrypoints=${WEBSITE_TRAEFIK_ENTRYPOINT:-websecure}
         - traefik.http.routers.${WEBSITE_STACK:-website}-grafana.tls=true
         - traefik.http.routers.${WEBSITE_STACK:-website}-grafana.tls.certresolver=${WEBSITE_TRAEFIK_CERT_RESOLVER:-acme}
         - traefik.http.routers.${WEBSITE_STACK:-website}-grafana.service=${WEBSITE_STACK:-website}-grafana

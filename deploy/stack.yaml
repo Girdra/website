@@ -26,7 +26,7 @@ services:
         - traefik.swarm.network=${WEBSITE_TRAEFIK_NETWORK:-edge}
         - traefik.http.services.${WEBSITE_STACK:-website}-web.loadbalancer.server.port=8080
         - traefik.http.routers.${WEBSITE_STACK:-website}-web.rule=Host(`${WEBSITE_DOMAIN:?WEBSITE_DOMAIN must be set}`)
-        - traefik.http.routers.${WEBSITE_STACK:-website}-web.entrypoints=websecure
+        - traefik.http.routers.${WEBSITE_STACK:-website}-web.entrypoints=${WEBSITE_TRAEFIK_ENTRYPOINT:-websecure}
         - traefik.http.routers.${WEBSITE_STACK:-website}-web.tls=true
         - traefik.http.routers.${WEBSITE_STACK:-website}-web.tls.certresolver=${WEBSITE_TRAEFIK_CERT_RESOLVER:-acme}
         - traefik.http.routers.${WEBSITE_STACK:-website}-web.service=${WEBSITE_STACK:-website}-web

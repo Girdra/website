@@ -31,8 +31,9 @@ deployed from a branch or a pull request.
 ## What the trust rests on
 
 - **The PGP key of the owner.** Whoever can sign a tag with it can deploy. Keep it on a hardware key if you can.
-- **The fingerprint on the server.** It is written in `deploy/.env` on the server, never taken from this repository.
-  Check it against another channel when you write it.
+- **The fingerprint on the server.** It is pinned in `deploy/.env` on the server. The installer takes it from the key of
+  this repository the first time, unless you set it yourself: see [Who is trusted](#who-is-trusted). Once pinned, a
+  change of the repository cannot change it.
 - **The updater is not a sandbox.** Its user must run `docker`, which is root on the host. The protection comes from the
   two checks above, not from the privileges of the user. Keep the clone for the updater alone, with no other use and no
   other remote.
@@ -52,53 +53,58 @@ sudo git clone https://github.com/Girdra/website.git /opt/website
 sudo chown -R website-updater: /opt/website
 ```
 
-Get the public key of the signer and its fingerprint from a channel you trust, for example
-`https://github.com/<maintainer>.gpg`, and compare the fingerprint with the one the maintainer publishes elsewhere. Then
-copy the example settings, adjust them and run the installer, as that user, in the clone:
+Copy the example settings, give the host name and run the installer, as that user, in the clone:
 
 ```sh
 cd /opt/website
 sudo -u website-updater cp deploy/.env.example deploy/.env
-sudo -u website-updater editor deploy/.env            # the host name, the fingerprint, the key file, Traefik...
+sudo -u website-updater editor deploy/.env            # WEBSITE_DOMAIN is the only value you must set
 sudo -u website-updater ./scripts/install.sh
 ```
 
-`deploy/.env` holds every setting, and is the only thing to edit. The main ones:
+The host name is the only required setting. The installer finds or makes the rest, and **writes what it found into
+`deploy/.env`**, so that the updates that follow use the same values:
 
-| Setting | Meaning |
+| What | Where it comes from |
 | --- | --- |
-| `WEBSITE_DOMAIN` | Public host name. Its DNS record must point to the server. |
-| `WEBSITE_SIGNING_FINGERPRINT`, `WEBSITE_SIGNING_KEY_FILE` | Fingerprint of the key that signs the releases, and the file of its public key. |
-| `WEBSITE_TRAEFIK_NETWORK`, `WEBSITE_TRAEFIK_CERT_RESOLVER` | Network and resolver of Traefik (`edge` and `acme`). |
-| `WEBSITE_TRAEFIK_DEPLOY`, `TRAEFIK_ACME_EMAIL` | `true` deploys a Traefik too, with Let's Encrypt. |
-| `WEBSITE_OBSERVABILITY`, `GRAFANA_DOMAIN` | `true` also deploys the [observability stack](#the-observability-stack). |
+| Network, certificate resolver and entry point of Traefik | Read from the arguments of the Traefik that already runs. Fallbacks: `edge`, `acme`, `websecure`. |
+| The signer of the releases | The key `deploy/release-key.asc` of this repository, imported into a keyring of its own. Its fingerprint is pinned in the file. |
+| The admin password of Grafana | Generated as a Docker secret when the observability stack is on. |
+| The overlay network, Swarm | Created or started when missing. |
 
 The installer refuses the unedited example, and then:
 
 1. starts Swarm if it is off, and creates the overlay network if it is missing;
-2. deploys [`deploy/traefik.yaml`](https://github.com/Girdra/website/blob/main/deploy/traefik.yaml) if
-   `WEBSITE_TRAEFIK_DEPLOY=true` (HTTPS with Let's Encrypt);
-3. imports the key into a keyring of its own, and checks that it holds the fingerprint;
+2. reads the settings of the existing Traefik, and deploys none. With `WEBSITE_TRAEFIK_DEPLOY=true` it deploys
+   [`deploy/traefik.yaml`](https://github.com/Girdra/website/blob/main/deploy/traefik.yaml) instead (HTTPS with Let's
+   Encrypt), and refuses if one already runs;
+3. imports the key of the signer and checks that it holds the pinned fingerprint;
 4. creates the secret of Grafana if the observability stack is on;
 5. runs `scripts/update.sh`, which deploys the latest release **only if** its tag and image signatures are valid.
 
 To change a setting, edit `deploy/.env` and run `./scripts/install.sh` again: it reconciles the server with the file.
 `scripts/update.sh`, run later by the timer, reads the same file.
 
+### Who is trusted
+
+By default the signer is the key in `deploy/release-key.asc`, taken from the clone you made over HTTPS from GitHub. That
+trust is given once, at the first run: the installer prints the fingerprint and pins it in `deploy/.env`, and a later
+change of the repository cannot change it. To anchor the trust somewhere you trust more than the repository, compare the
+fingerprint with one published elsewhere, or set `WEBSITE_SIGNING_FINGERPRINT` and `WEBSITE_SIGNING_KEY_FILE` yourself
+before the first run. Nothing else is trusted: the image is checked against the release workflow of this repository with
+cosign, which needs no key.
+
 ### With a Traefik that already runs
 
-Keep `WEBSITE_TRAEFIK_DEPLOY=false`: the installer then touches neither Traefik nor its configuration. It reuses the
-overlay network if it exists, and refuses one that is not an overlay network of the Swarm. Set the network and the
-certificate resolver of your Traefik in `deploy/.env` if they are not `edge` and `acme`:
+This is the default: `WEBSITE_TRAEFIK_DEPLOY=false`, and the installer touches neither Traefik nor its configuration. It
+reuses the overlay network if it exists, and refuses one that is not an overlay network of the Swarm. A Traefik that is
+configured by a file, not by arguments, cannot be read: the installer then uses the fallbacks and says so. Set
+`WEBSITE_TRAEFIK_NETWORK`, `WEBSITE_TRAEFIK_CERT_RESOLVER` and `WEBSITE_TRAEFIK_ENTRYPOINT` in `deploy/.env` if they
+differ.
 
-```sh
-WEBSITE_TRAEFIK_NETWORK=proxy
-WEBSITE_TRAEFIK_CERT_RESOLVER=letsencrypt
-```
-
-The site only needs what `deploy/stack.yaml` carries: Traefik labels for the router, the `websecure` entry point and the
-resolver. `WEBSITE_TRAEFIK_DEPLOY=true` on a Swarm that already runs a Traefik is refused, so that two of them never
-fight for ports 80 and 443.
+The site only needs what `deploy/stack.yaml` carries: Traefik labels for the router, the entry point and the resolver.
+`WEBSITE_TRAEFIK_DEPLOY=true` on a Swarm that already runs a Traefik is refused, so that two of them never fight for
+ports 80 and 443.
 
 To follow the new releases, start the timer:
 
