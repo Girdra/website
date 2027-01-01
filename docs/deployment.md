@@ -37,9 +37,13 @@ deployed from a branch or a pull request.
   two checks above, not from the privileges of the user. Keep the clone for the updater alone, with no other use and no
   other remote.
 
-## Set up the server
+## Install on a server
 
-You need Docker in Swarm mode with Traefik, `git`, `gpg` and [cosign](https://docs.sigstore.dev/cosign/).
+The default is Docker Swarm with Traefik: the stack carries Traefik labels and joins the overlay network `edge`. You need
+a Linux server with Docker, `git`, `gpg`, `openssl` and [cosign](https://docs.sigstore.dev/cosign/), and ports 80 and 443
+open. The DNS record of the site must point to the server before Traefik asks Let's Encrypt for a certificate.
+
+Create a user for the deployment and a clone that nothing else uses:
 
 ```sh
 sudo useradd --system --create-home --home-dir /var/lib/website-updater --shell /usr/sbin/nologin website-updater
@@ -48,30 +52,47 @@ sudo git clone https://github.com/Girdra/website.git /opt/website
 sudo chown -R website-updater: /opt/website
 ```
 
-Import the public key of the signer into a keyring that holds nothing else, and check its fingerprint:
+Get the public key of the signer and its fingerprint from a channel you trust, for example
+`https://github.com/<maintainer>.gpg`, and compare the fingerprint with the one the maintainer publishes elsewhere. Then
+run the installer as that user, in the clone:
 
 ```sh
-sudo -u website-updater sh -c 'mkdir -m 700 -p /var/lib/website-updater/gnupg'
-curl -fsS https://github.com/<maintainer>.gpg | sudo -u website-updater GNUPGHOME=/var/lib/website-updater/gnupg gpg --import
-sudo -u website-updater GNUPGHOME=/var/lib/website-updater/gnupg gpg --fingerprint
+cd /opt/website
+sudo -u website-updater ./scripts/install.sh \
+  --domain example.org \
+  --fingerprint <40 characters> --key-file signer.asc \
+  --traefik --acme-email admin@example.org
 ```
 
-Write `/opt/website/deploy/.env` from [`deploy/.env.example`](https://github.com/Girdra/website/blob/main/deploy/.env.example)
-with that fingerprint, the host name and the Traefik network. Then try it by hand and start the timer:
+The installer:
+
+1. starts Swarm if it is off, and creates the overlay network `edge` if it is missing;
+2. with `--traefik`, deploys [`deploy/traefik.yaml`](https://github.com/Girdra/website/blob/main/deploy/traefik.yaml)
+   (HTTPS with Let's Encrypt). Leave the option out if a Traefik already runs on the network `edge`;
+3. imports the key into a keyring of its own and pins the fingerprint in `deploy/.env`;
+4. runs `scripts/update.sh`, which deploys the latest release **only if** its tag and image signatures are valid.
+
+It never overwrites `deploy/.env`: edit that file to change a setting (see
+[`deploy/.env.example`](https://github.com/Girdra/website/blob/main/deploy/.env.example)). Run it again to add an option,
+such as `--observability --grafana-domain grafana.example.org`.
+
+To follow the new releases, start the timer:
 
 ```sh
-sudo -u website-updater /opt/website/scripts/update.sh --check
-sudo -u website-updater /opt/website/scripts/update.sh
 sudo cp /opt/website/deploy/systemd/website-update.* /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now website-update.timer
 journalctl -u website-update.service --since today
 ```
 
+Traefik reads the labels through the Docker socket, which gives it the power of the Docker API even when it is mounted
+read-only. On a server with other services, prefer a socket proxy in front of it, or the Traefik you already run.
+
 ### The observability stack
 
-Set `WEBSITE_OBSERVABILITY=true` and `GRAFANA_DOMAIN` in `deploy/.env`, and create the admin password of Grafana once.
-Nothing can use it: the login form is off. Grafana still needs one.
+Run the installer with `--observability --grafana-domain <host>`, or set `WEBSITE_OBSERVABILITY=true` and `GRAFANA_DOMAIN`
+in `deploy/.env` and create the admin password of Grafana once. Nothing can use it: the login form is off. Grafana
+still needs one.
 
 ```sh
 openssl rand -hex 32 | docker secret create grafana_admin_password -

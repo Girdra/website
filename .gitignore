@@ -11,3 +11,4 @@ dist/
 /public/docs/
 # Written by scripts/update.sh on the server.
 /.deployed
+/.gnupg/

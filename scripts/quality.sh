@@ -11,6 +11,7 @@ repository() { ./scripts/check-private-references.sh; }
 scripts() {
   ./scripts/sync-docs.test.sh
   ./scripts/update.test.sh
+  ./scripts/install.test.sh
 }
 
 site() {

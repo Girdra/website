@@ -1,0 +1,53 @@
+# Traefik for a server that has none: HTTPS with Let's Encrypt, for the services of the Swarm that carry Traefik labels.
+# `scripts/install.sh --traefik` deploys it. A server that already runs Traefik does not need this file.
+#   TRAEFIK_ACME_EMAIL   the address Let's Encrypt writes to about the certificates
+#   WEBSITE_TRAEFIK_NETWORK   the overlay network shared with the services (default: edge)
+services:
+  traefik:
+    image: traefik:v3.8.3@sha256:1b619d8d1a5b81c0669c88bb131d09e8fbf578f5105e6d4bc516121ef7db0a09
+    command:
+      - --providers.swarm.endpoint=unix:///var/run/docker.sock
+      - --providers.swarm.exposedByDefault=false
+      - --providers.swarm.network=${WEBSITE_TRAEFIK_NETWORK:-edge}
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.websecure.address=:443
+      - --certificatesresolvers.acme.acme.email=${TRAEFIK_ACME_EMAIL:?TRAEFIK_ACME_EMAIL must be set}
+      - --certificatesresolvers.acme.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.acme.acme.httpchallenge.entrypoint=web
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+    ports:
+      # Host mode keeps the address of the visitor in the logs of the services.
+      - target: 80
+        published: 80
+        protocol: tcp
+        mode: host
+      - target: 443
+        published: 443
+        protocol: tcp
+        mode: host
+    volumes:
+      # Traefik reads the labels of the services through the Docker socket. Read-only does not limit what it can
+      # ask the Docker API: see docs/deployment.md.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - certificates:/letsencrypt
+    networks: [edge]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    deploy:
+      replicas: 1
+      placement:
+        constraints: [node.role == manager]
+      resources:
+        limits:
+          memory: 128M
+
+networks:
+  edge:
+    external: true
+    name: ${WEBSITE_TRAEFIK_NETWORK:-edge}
+
+volumes:
+  certificates:
