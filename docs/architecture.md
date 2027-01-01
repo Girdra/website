@@ -15,3 +15,8 @@ Starlight, because its single source must stay in the Girdra repository.
 The `Dockerfile` builds the site, then serves `dist/` with an unprivileged nginx (port 8080). The access log is one JSON
 line per request, with a bounded `section` and the status, and nothing that identifies a visitor.
 [Observability](observability.md) uses that log.
+
+## Release and deployment
+
+A signed tag starts a release workflow that builds and signs the image. The server pulls and verifies it itself; GitHub
+never pushes. See [Deployment](deployment.md).

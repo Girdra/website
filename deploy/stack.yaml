@@ -1,4 +1,4 @@
-# The website on Docker Swarm behind Traefik. `scripts/deploy.sh` deploys it; see docs/deployment.md.
+# The website on Docker Swarm behind Traefik. `scripts/update.sh` deploys it; see docs/deployment.md.
 #   WEBSITE_IMAGE    the image, by digest: ghcr.io/girdra/website@sha256:...
 #   WEBSITE_DOMAIN   the public host name
 services:

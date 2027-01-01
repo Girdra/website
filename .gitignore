@@ -9,3 +9,5 @@ dist/
 # Copied from the release of Girdra by scripts/sync-docs.sh.
 /src/content/docs/docs/
 /public/docs/
+# Written by scripts/update.sh on the server.
+/.deployed

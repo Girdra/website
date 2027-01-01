@@ -1,0 +1,14 @@
+[Unit]
+Description=Deploy the latest release of the Girdra website, if it is genuine
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# The user of the clone used only for this. See docs/deployment.md.
+User=website-updater
+WorkingDirectory=/opt/website
+ExecStart=/opt/website/scripts/update.sh
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
