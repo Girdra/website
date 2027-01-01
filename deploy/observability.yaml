@@ -1,0 +1,91 @@
+# The optional observability stack, added on top of stack.yaml:
+#   docker stack deploy -c stack.yaml -c observability.yaml "$WEBSITE_STACK"
+# Without this file nothing is collected: the web server only writes its log to the standard output.
+# It needs the secret `grafana_admin_password` (see docs/deployment.md) and GRAFANA_DOMAIN.
+services:
+  web:
+    environment:
+      # The access log goes to the collector, which counts it. It holds no address and no user agent.
+      ACCESS_LOG: syslog:server=otel-collector:5140,nohostname site
+    networks: [default, edge]
+
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:0.167.0@sha256:f563e1c93442c64c14b6922c9ec92ef611b74af509987e17014e685d64f2b8d0
+    volumes:
+      - ./observability/otel-collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    networks: [default]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+
+  prometheus:
+    image: prom/prometheus:v3.13.7@sha256:51c6c8c4b7866c76507995b1a16559e32ea8e96a75f77aba60d681ff40a973b9
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks: [default]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    deploy:
+      resources:
+        limits:
+          memory: 384M
+
+  grafana:
+    image: grafana/grafana:12.4.18@sha256:89a5cff883122647a8e6bedd628d747264cc657c0bdedc04e9e281388bff8dcc
+    environment:
+      # Anyone can read the dashboards, and nobody can sign in: no login form, no basic authentication, no
+      # sign-up, no data exploration. The dashboards are files of this repository, not edited in the interface.
+      GF_AUTH_ANONYMOUS_ENABLED: 'true'
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: 'true'
+      GF_AUTH_BASIC_ENABLED: 'false'
+      GF_USERS_ALLOW_SIGN_UP: 'false'
+      GF_EXPLORE_ENABLED: 'false'
+      GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
+      GF_SECURITY_DISABLE_GRAVATAR: 'true'
+      GF_SNAPSHOTS_EXTERNAL_ENABLED: 'false'
+      GF_ANALYTICS_REPORTING_ENABLED: 'false'
+      GF_ANALYTICS_CHECK_FOR_UPDATES: 'false'
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: 'false'
+      GF_NEWS_NEWS_FEED_ENABLED: 'false'
+      GF_UNIFIED_ALERTING_ENABLED: 'false'
+      GF_SERVER_ROOT_URL: https://${GRAFANA_DOMAIN:?GRAFANA_DOMAIN must be set}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /etc/grafana/dashboards/site.json
+    secrets: [grafana_admin_password]
+    volumes:
+      - ./observability/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+      - ./observability/grafana/provisioning/dashboards:/etc/grafana/provisioning/dashboards:ro
+      - ./observability/grafana/dashboards:/etc/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    networks: [default, edge]
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
+    deploy:
+      resources:
+        limits:
+          memory: 256M
+      labels:
+        - traefik.enable=true
+        - traefik.swarm.network=${WEBSITE_TRAEFIK_NETWORK:-edge}
+        - traefik.http.services.${WEBSITE_STACK:-website}-grafana.loadbalancer.server.port=3000
+        - traefik.http.routers.${WEBSITE_STACK:-website}-grafana.rule=Host(`${GRAFANA_DOMAIN}`)
+        - traefik.http.routers.${WEBSITE_STACK:-website}-grafana.entrypoints=websecure
+        - traefik.http.routers.${WEBSITE_STACK:-website}-grafana.tls=true
+        - traefik.http.routers.${WEBSITE_STACK:-website}-grafana.tls.certresolver=${WEBSITE_TRAEFIK_CERT_RESOLVER:-acme}
+        - traefik.http.routers.${WEBSITE_STACK:-website}-grafana.service=${WEBSITE_STACK:-website}-grafana
+
+secrets:
+  grafana_admin_password:
+    external: true
+
+volumes:
+  prometheus-data:
+  grafana-data:

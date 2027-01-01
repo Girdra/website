@@ -22,6 +22,7 @@ To follow a new release of Girdra, run `./scripts/sync-docs.sh --latest` and com
 ## Documentation
 
 - [Architecture](docs/architecture.md): content, observability, deployment.
+- [Observability](docs/observability.md): what is measured, the public Grafana.
 
 ## Licence
 

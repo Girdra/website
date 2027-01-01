@@ -9,3 +9,9 @@ implement the same interface and replace that line of `src/content.config.ts`; n
 
 The documentation is the exception: it is copied from a release of Girdra by `scripts/sync-docs.sh` and read by
 Starlight, because its single source must stay in the Girdra repository.
+
+## Container
+
+The `Dockerfile` builds the site, then serves `dist/` with an unprivileged nginx (port 8080). The access log is one JSON
+line per request, with a bounded `section` and the status, and nothing that identifies a visitor.
+[Observability](observability.md) uses that log.

@@ -1,0 +1,38 @@
+# Turns the access log of the web server into aggregate metrics: requests by section and status.
+# The log has no address and no user agent, and the collector keeps nothing else.
+receivers:
+  syslog:
+    udp:
+      listen_address: 0.0.0.0:5140
+    protocol: rfc3164
+    operators:
+      - type: json_parser
+        parse_from: attributes.message
+        parse_to: attributes
+
+connectors:
+  count:
+    logs:
+      site.requests:
+        description: Requests served, by section of the site and status.
+        attributes:
+          - key: section
+          - key: status
+          - key: method
+
+exporters:
+  prometheus:
+    endpoint: 0.0.0.0:8889
+    without_scope_info: true
+
+service:
+  pipelines:
+    logs:
+      receivers: [syslog]
+      exporters: [count]
+    metrics:
+      receivers: [count]
+      exporters: [prometheus]
+  telemetry:
+    metrics:
+      level: none
