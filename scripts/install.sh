@@ -10,6 +10,11 @@
 #   --observability        also deploy the collector, Prometheus and the public Grafana
 #   --grafana-domain HOST  host name of the Grafana (required with --observability)
 #   --stack NAME           name of the stack (default: website)
+#   --network NAME         overlay network shared with Traefik (default: edge). An existing one is reused
+#   --cert-resolver NAME   certificate resolver of your Traefik (default: acme)
+#
+# With a Traefik that already runs, leave out --traefik: it is not touched. Give --network and --cert-resolver if
+# yours are named differently.
 #
 # It changes the server only as listed: it starts Swarm when it is off, creates the overlay network `edge` when it is
 # missing, writes deploy/.env, and then runs scripts/update.sh, which deploys the release only if its signatures are
@@ -21,10 +26,10 @@ fail() {
 	exit 1
 }
 
-domain= fingerprint= keyfile= traefik= email= observability= grafana= stack=website
+domain= fingerprint= keyfile= traefik= email= observability= grafana= stack=website network=edge resolver=acme
 while [ "$#" -gt 0 ]; do
 	case "$1" in
-	--domain | --fingerprint | --key-file | --acme-email | --grafana-domain | --stack)
+	--domain | --fingerprint | --key-file | --acme-email | --grafana-domain | --stack | --network | --cert-resolver)
 		[ "$#" -ge 2 ] || fail "$1 needs a value."
 		case "$1" in
 		--domain) domain=$2 ;;
@@ -33,6 +38,8 @@ while [ "$#" -gt 0 ]; do
 		--acme-email) email=$2 ;;
 		--grafana-domain) grafana=$2 ;;
 		--stack) stack=$2 ;;
+		--network) network=$2 ;;
+		--cert-resolver) resolver=$2 ;;
 		esac
 		shift
 		;;
@@ -50,6 +57,8 @@ done
 printf '%s' "$domain" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$' || fail "$domain is not a host name."
 [ -z "$grafana" ] || printf '%s' "$grafana" | grep -Eq '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$' || fail "$grafana is not a host name."
 printf '%s' "$stack" | grep -Eq '^[a-z][a-z0-9-]*$' || fail "$stack is not a valid stack name."
+printf '%s' "$network" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9_.-]*$' || fail "$network is not a network name."
+printf '%s' "$resolver" | grep -Eq '^[A-Za-z0-9][A-Za-z0-9_.-]*$' || fail "$resolver is not a resolver name."
 fingerprint=$(printf '%s' "$fingerprint" | tr -d ' ' | tr '[:lower:]' '[:upper:]')
 printf '%s' "$fingerprint" | grep -Eq '^[0-9A-F]{40}$' || fail '--fingerprint must be the 40 hexadecimal characters of the key.'
 
@@ -60,7 +69,6 @@ for tool in docker git gpg cosign; do
 done
 
 env_file=${WEBSITE_ENV:-deploy/.env}
-network=edge
 gnupg=${WEBSITE_GNUPGHOME:-$PWD/.gnupg}
 
 # 1. Swarm.
@@ -69,16 +77,26 @@ if [ "$(docker info --format '{{.Swarm.LocalNodeState}}')" != active ]; then
 	docker swarm init >/dev/null || fail 'docker swarm init failed. On a host with several addresses, run it yourself with --advertise-addr.'
 fi
 
-# 2. The network shared with Traefik.
-if ! docker network inspect "$network" >/dev/null 2>&1; then
+# 2. The network shared with Traefik. An existing one is reused, if it can carry the services of a Swarm.
+if docker network inspect "$network" >/dev/null 2>&1; then
+	kind=$(docker network inspect --format '{{.Driver}} {{.Scope}}' "$network")
+	[ "$kind" = 'overlay swarm' ] || fail "The network $network exists but is '$kind', not an overlay network of the Swarm. Give another --network."
+	echo "The network $network exists: reused."
+else
 	echo "Creating the overlay network $network."
 	docker network create --driver overlay --attachable "$network" >/dev/null
 fi
 
-# 3. Traefik, when asked.
+# 3. Traefik. Only the one that is asked for is deployed: an existing Traefik is never replaced.
+traefik_running=$(docker service ls --format '{{.Image}}' | grep -c '^traefik:' || true)
 if [ -n "$traefik" ]; then
+	[ "$traefik_running" = 0 ] || fail 'A Traefik already runs on this Swarm: leave out --traefik to use it.'
 	echo 'Deploying Traefik.'
 	TRAEFIK_ACME_EMAIL=$email WEBSITE_TRAEFIK_NETWORK=$network docker stack deploy --detach=false -c deploy/traefik.yaml traefik
+elif [ "$traefik_running" = 0 ]; then
+	echo 'Warning: no Traefik service found on this Swarm. The site is not reachable until one serves the network '"$network"'.' >&2
+else
+	echo 'A Traefik already runs: it is used as it is. Its certificate resolver must be named '"$resolver"' (--cert-resolver).'
 fi
 
 # 4. The keyring of the signer: this key and nothing else.
@@ -99,7 +117,7 @@ else
 		echo "WEBSITE_STACK=$stack"
 		echo "WEBSITE_DOMAIN=$domain"
 		echo "WEBSITE_TRAEFIK_NETWORK=$network"
-		echo 'WEBSITE_TRAEFIK_CERT_RESOLVER=acme'
+		echo "WEBSITE_TRAEFIK_CERT_RESOLVER=$resolver"
 		echo "WEBSITE_SIGNING_FINGERPRINT=$fingerprint"
 		echo "GNUPGHOME=$gnupg"
 		if [ -n "$observability" ]; then

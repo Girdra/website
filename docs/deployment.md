@@ -72,6 +72,22 @@ The installer:
 3. imports the key into a keyring of its own and pins the fingerprint in `deploy/.env`;
 4. runs `scripts/update.sh`, which deploys the latest release **only if** its tag and image signatures are valid.
 
+### With a Traefik that already runs
+
+Leave out `--traefik`: the installer then touches neither Traefik nor its configuration. It reuses the overlay network if
+it exists, and refuses one that is not an overlay network of the Swarm. Name the network and the certificate resolver of
+your Traefik if they are not `edge` and `acme`:
+
+```sh
+sudo -u website-updater ./scripts/install.sh \
+  --domain example.org --fingerprint <40 characters> --key-file signer.asc \
+  --network proxy --cert-resolver letsencrypt
+```
+
+The site only needs what `deploy/stack.yaml` carries: Traefik labels for the router, the `websecure` entry point and the
+resolver. Asking for `--traefik` on a Swarm that already runs one is refused, so that two Traefik never fight for
+ports 80 and 443.
+
 It never overwrites `deploy/.env`: edit that file to change a setting (see
 [`deploy/.env.example`](https://github.com/Girdra/website/blob/main/deploy/.env.example)). Run it again to add an option,
 such as `--observability --grafana-domain grafana.example.org`.

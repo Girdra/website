@@ -19,7 +19,11 @@ cat >"$work/bin/docker" <<'DOCKER'
 echo "docker $*" >>"$FAKE_LOG"
 case "$*" in
 "info"*) echo "${FAKE_SWARM:-inactive}" ;;
-"network inspect"*) [ "${FAKE_NETWORK:-missing}" = present ] ;;
+"network inspect"*)
+	[ "${FAKE_NETWORK:-missing}" = present ] || exit 1
+	echo "${FAKE_NET_KIND:-overlay swarm}"
+	;;
+"service ls"*) printf '%s\n' ${FAKE_SERVICES:-} ;;
 "secret inspect"*) [ "${FAKE_SECRET:-missing}" = present ] ;;
 esac
 DOCKER
@@ -75,10 +79,31 @@ expect 'the release is then deployed by update.sh' grep -qx 'update.sh' "$FAKE_L
 
 : >"$FAKE_LOG"
 printf 'WEBSITE_DOMAIN=kept.example.test\n' >"$env"
-FAKE_SWARM=active FAKE_NETWORK=present install $ok_args >"$work/out" 2>&1 || cat "$work/out"
+(export FAKE_SWARM=active FAKE_NETWORK=present; install $ok_args) >"$work/out" 2>&1 || cat "$work/out"
 expect 'swarm already active is left alone' sh -c "! grep -q 'docker swarm init' '$FAKE_LOG'"
 expect 'an existing network is left alone' sh -c "! grep -q 'docker network create' '$FAKE_LOG'"
 expect 'existing settings are kept' grep -qx 'WEBSITE_DOMAIN=kept.example.test' "$env"
+
+# A Traefik and a network that already exist.
+fresh
+(export FAKE_SWARM=active FAKE_NETWORK=present FAKE_SERVICES='traefik:v3.1 nginx:1'; install $ok_args --network proxy --cert-resolver letsencrypt) >"$work/out" 2>&1 || cat "$work/out"
+expect 'an existing traefik is not deployed again' sh -c "! grep -q 'traefik.yaml' '$FAKE_LOG'"
+expect 'the existing network is reused' sh -c "! grep -q 'docker network create' '$FAKE_LOG' && grep -q 'reused' '$work/out'"
+expect 'its name and resolver are written' sh -c "grep -qx 'WEBSITE_TRAEFIK_NETWORK=proxy' '$work/site/deploy/.env' && grep -qx 'WEBSITE_TRAEFIK_CERT_RESOLVER=letsencrypt' '$work/site/deploy/.env'"
+expect 'the site is then deployed' grep -qx 'update.sh' "$FAKE_LOG"
+
+fresh
+(export FAKE_SWARM=active FAKE_NETWORK=present FAKE_SERVICES='traefik:v3.1'; install $ok_args --traefik --acme-email admin@example.test) >"$work/out" 2>&1 && status=0 || status=$?
+expect '--traefik is refused when one already runs' test "$status" = 1
+expect 'nothing is changed' sh -c "! grep -q 'traefik.yaml\|update.sh' '$FAKE_LOG'"
+
+fresh
+(export FAKE_SWARM=active FAKE_NETWORK=present FAKE_NET_KIND='bridge local'; install $ok_args) >"$work/out" 2>&1 && status=0 || status=$?
+expect 'a network that is not an overlay one is refused' test "$status" = 1
+
+fresh
+(export FAKE_SWARM=active FAKE_NETWORK=present; install $ok_args) >"$work/out" 2>&1
+expect 'a missing traefik is a warning, not an error' grep -q 'no Traefik service found' "$work/out"
 
 fresh
 install $ok_args --traefik --acme-email admin@example.test --observability --grafana-domain grafana.example.test >"$work/out" 2>&1 || cat "$work/out"
